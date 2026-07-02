@@ -1,0 +1,12 @@
+{
+  "name": "Liar's Dice",
+  "short_name": "Liar's Dice",
+  "description": "Bluff your friends. No signup, no app — just dice.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101914",
+  "theme_color": "#101914",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

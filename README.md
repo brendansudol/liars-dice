@@ -1,36 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🎲 Liar's Dice
 
-## Getting Started
+A free, no-signup, mobile-first web app for playing Liar's Dice with friends —
+one person creates a room and shares a link or 4-letter code. Built to
+[spec.md](./spec.md).
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev      # http://localhost:3000
+npm test         # game-logic unit tests
+
+# API integration suite (needs the dev server running):
+BASE=http://localhost:3000 node tests/integration.mjs
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open the app, enter a name, **Create game**, then open the share link in other
+browsers/devices (or private windows — identity is per-browser-profile via a
+localStorage device token).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Architecture
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The spec's core rule holds throughout: **all game mutations go through the
+server; clients never hold or write authoritative state.** Hidden dice never
+leave the server except to their owner via an authenticated sync.
 
-## Learn More
+- `lib/game/` — pure game logic (bid validation, wild counting, adjudication,
+  elimination, opener selection). No I/O; unit-tested; shared by server and
+  client (the client uses it only for optimistic UI like disabling illegal bids).
+- `lib/server/engine.ts` — the authoritative state machine (join/start/bid/
+  challenge/spot-on/rematch/kick + lazy turn-timer and host-transfer rules).
+- `lib/server/store.ts` — room storage + change notification. **Dev/local:
+  in-memory.** Production per the spec is Supabase Postgres + Realtime; the
+  schema and RLS policies are ready in `supabase/migrations/`, and this module
+  is the single seam to swap.
+- `app/api/rooms/…` — Route Handlers implementing the spec §8 API surface,
+  with structured errors (`NOT_YOUR_TURN`, `BID_TOO_LOW`, `STALE_VERSION`, …)
+  and optimistic-version conflict handling.
+- `app/api/rooms/[code]/events` — Server-Sent Events stream of public room
+  snapshots (the Supabase Realtime stand-in); the open connection doubles as
+  presence for the connected/disconnected dots.
+- `lib/client/useRoom.ts` — the one client hook: SSE subscription, full re-sync
+  on mount/focus/visibility/409, actions.
 
-To learn more about Next.js, take a look at the following resources:
+### Dev store vs. production
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The in-memory store is correct for a single Node process (dev, or any
+single-instance host). Deploying to serverless (Vercel) requires the Supabase
+store from the spec — per-invocation memory doesn't persist there. The API
+surface, engine, and client are already shaped for that swap.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Features
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Rooms with shareable link + QR · join/rejoin by device token (survives
+refresh & phone lock) · host-configurable settings (starting dice, wild ones,
+spot-on, turn timer, max players) · server-rolled hidden dice · bid/LIAR!/spot-on
+with confirm-on-tap · full-table reveal overlay with matching-dice highlights ·
+eliminations & victory screen · rematch (spectators dealt in) · turn timer with
+lazy server enforcement · host kick · host auto-transfer after 60s absence ·
+wake lock + haptics · PWA manifest · accessible (numerals on dice, aria-live
+turn announcements, 44px+ touch targets).
